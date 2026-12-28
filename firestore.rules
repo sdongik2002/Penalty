@@ -85,7 +85,8 @@ service cloud.firestore {
           && request.resource.data.comment.size() <= 200
           && request.resource.data.updatedBy == me()
           && request.resource.data.updatedAt == request.time;
-        allow delete: if canEdit();
+        // 취소는 관리자라도 자기가 등록한 기록만 할 수 있다.
+        allow delete: if isFamily() && resource.data.createdBy == me();
       }
     }
   }

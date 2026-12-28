@@ -1,6 +1,6 @@
 import { firebaseConfig, MEMBERS } from './config.js';
 import {
-  MAX_COMMENT, MAX_NAME, MAX_TITLE, addDays, byNewest, canEdit, dateKey, formatDate, formatWon, groupDigits,
+  MAX_COMMENT, MAX_NAME, MAX_TITLE, addDays, byNewest, canCancel, canEdit, dateKey, formatDate, formatWon, groupDigits,
   monthRange, monthStart, parseRule, pointsFor, recordId, shiftMonth, sumPoints, weekStart,
 } from './logic.js';
 
@@ -231,7 +231,7 @@ function recordRow(r, { showDate } = {}) {
           .filter(Boolean).join(' · ')),
       r.comment && h('p', { class: 'comment' }, r.comment)),
     pointsTag(r.points),
-    !showDate && canEdit(state.user, r) && h('button', {
+    !showDate && canCancel(state.user, r) && h('button', {
       class: 'link', 'data-k': `del-${r.memberId}-${r.id}`,
       'aria-label': `${nameOf(r.memberId)}, ${r.ruleTitle} 기록 취소`,
       onclick: () => openDialog({
@@ -374,7 +374,7 @@ function checkRow(rule) {
         oninput: (e) => { edit({ comment: e.target.value }); refresh(e.target.value); },
       }, comment),
       h('div', { class: 'row-meta check-meta' }, hint,
-        existing && h('button', {
+        existing && canCancel(state.user, existing) && h('button', {
           class: 'link', 'data-k': `undo-${rule.id}`, 'aria-label': `${rule.title} 체크 취소`,
           onclick: () => run(async () => {
             await store.removeRecord(existing);

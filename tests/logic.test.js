@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, byNewest, canEdit, dateKey, formatDate, formatWon, groupDigits, monthRange, parseRule, pointsFor,
+  addDays, byNewest, canCancel, canEdit, dateKey, formatDate, formatWon, groupDigits, monthRange, parseRule, pointsFor,
   shiftMonth, sumPoints, weekStart,
 } from '../js/logic.js';
 
@@ -47,6 +47,14 @@ test('등록한 사람과 관리자만 수정할 수 있다', () => {
   assert.equal(canEdit({ id: 'admin', admin: true }, record), true);
   assert.equal(canEdit({ id: 'child1' }, record), false);
   assert.equal(canEdit(null, record), false);
+});
+
+test('취소는 자기가 등록한 기록만 할 수 있다', () => {
+  const record = { createdBy: 'mom' };
+  assert.equal(canCancel({ id: 'mom' }, record), true);
+  assert.equal(canCancel({ id: 'dad', admin: true }, record), false);
+  assert.equal(canCancel({ id: 'child1' }, record), false);
+  assert.equal(canCancel(null, record), false);
 });
 
 test('규칙 입력 검사', () => {

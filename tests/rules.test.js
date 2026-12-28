@@ -87,7 +87,7 @@ test('조작된 기록은 거부된다', async () => {
   await assertFails(setDoc(rec(db, 'dog'), record('child1')));
 });
 
-test('등록한 사람과 관리자만 고치거나 취소할 수 있다', async () => {
+test('고치기는 등록한 사람과 관리자, 취소는 등록한 사람만 할 수 있다', async () => {
   await assertSucceeds(setDoc(rec(as('mom')), record('mom')));
   await assertFails(updateDoc(rec(as('child1')), change('child1')));
   await assertFails(setDoc(rec(as('child1')), record('child1'))); // 덮어쓰기
@@ -96,6 +96,9 @@ test('등록한 사람과 관리자만 고치거나 취소할 수 있다', async
   await assertSucceeds(updateDoc(rec(as('dad')), change('dad')));
   await assertFails(updateDoc(rec(as('dad')), change('mom'))); // 수정자 사칭
   await assertFails(updateDoc(rec(as('mom')), change('mom', { createdBy: 'child1' })));
+  await assertFails(deleteDoc(rec(as('dad')))); // 관리자도 남의 기록은 취소할 수 없다
+  await assertSucceeds(deleteDoc(rec(as('mom'))));
+  await assertSucceeds(setDoc(rec(as('dad')), record('dad')));
   await assertSucceeds(deleteDoc(rec(as('dad'))));
 });
 
