@@ -60,6 +60,10 @@ export function createDemoStore() {
       }
       return commit();
     },
+    setComment(rec, comment) {
+      Object.assign(data.records.find((r) => same(r, rec.memberId, rec.id)), { comment, updatedBy: data.user });
+      return commit();
+    },
     removeRecord(rec) {
       data.records = data.records.filter((r) => !same(r, rec.memberId, rec.id));
       return commit();

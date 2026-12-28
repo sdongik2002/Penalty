@@ -20,7 +20,7 @@
 |---|---|
 | `rules/{id}` | `title`, `reward`(0~100000원), `penalty`(0~100000원), `createdAt` |
 | `members/{memberId}` | `name` (memberId: dad, mom, child1, child2) |
-| `members/{memberId}/records/{날짜_규칙ID}` | `date`, `ruleId`, `ruleTitle`, `result`(kept/broken), `points`, `createdBy`, `createdAt`, `updatedBy`, `updatedAt` |
+| `members/{memberId}/records/{날짜_규칙ID}` | `date`, `ruleId`, `ruleTitle`, `result`(kept/broken), `points`, `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `comment`(선택, 200자) |
 
 기록을 구성원 아래에 두는 이유: 전체 금액을 Firestore 합계 쿼리로 구해, 기록이 쌓여도 무료 한도를 거의 쓰지 않고 별도 색인도 필요 없다.
 

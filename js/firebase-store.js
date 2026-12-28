@@ -79,6 +79,9 @@ export function createFirebaseStore(config, { emulator = false } = {}) {
         ...values, date, ruleId: rule.id, createdBy: me(), createdAt: serverTimestamp(),
       });
     },
+    setComment: (r, comment) => updateDoc(doc(recordsOf(r.memberId), r.id), {
+      comment, updatedBy: me(), updatedAt: serverTimestamp(),
+    }),
     removeRecord: (r) => deleteDoc(doc(recordsOf(r.memberId), r.id)),
 
     addRule: (rule) => addDoc(collection(db, 'rules'), { ...rule, createdAt: serverTimestamp() }),

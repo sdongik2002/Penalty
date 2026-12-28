@@ -105,3 +105,17 @@ test('규칙이 제거된 뒤에도 기록은 남고 취소할 수 있다', asyn
   await assertSucceeds(getDoc(rec(as('child1'))));
   await assertSucceeds(deleteDoc(rec(as('mom'))));
 });
+
+test('코멘트는 등록한 사람과 관리자만 쓸 수 있다', async () => {
+  const comment = (by, extra = {}) => ({ comment: '잘했어', updatedBy: by, updatedAt: serverTimestamp(), ...extra });
+  await assertSucceeds(setDoc(rec(as('mom')), record('mom')));
+  await assertFails(updateDoc(rec(as('child1')), comment('child1')));
+  await assertSucceeds(updateDoc(rec(as('mom')), comment('mom')));
+  await assertSucceeds(updateDoc(rec(as('mom')), change('mom'))); // 코멘트가 있어도 결과를 바꿀 수 있다
+  await assertFails(updateDoc(rec(as('mom')), comment('mom', { points: 99999 }))); // 금액 끼워넣기
+  await assertFails(updateDoc(rec(as('mom')), comment('dad'))); // 수정자 사칭
+  await assertFails(updateDoc(rec(as('mom')), comment('mom', { comment: 'x'.repeat(201) })));
+  await assertFails(updateDoc(rec(as('mom')), comment('mom', { comment: 1 })));
+  await assertSucceeds(deleteDoc(doc(as('dad'), 'rules/r1')));
+  await assertSucceeds(updateDoc(rec(as('dad')), comment('dad', { comment: '' }))); // 규칙이 제거된 뒤
+});

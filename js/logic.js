@@ -3,6 +3,7 @@
 export const MAX_AMOUNT = 100000; // firestore.rules의 validPoints와 같아야 한다
 export const MAX_TITLE = 40;
 export const MAX_NAME = 10;
+export const MAX_COMMENT = 200;
 
 const pad = (n) => String(n).padStart(2, '0');
 

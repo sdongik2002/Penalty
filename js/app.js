@@ -1,6 +1,6 @@
 import { firebaseConfig, MEMBERS } from './config.js';
 import {
-  MAX_NAME, MAX_TITLE, addDays, byNewest, canEdit, dateKey, formatDate, formatWon, groupDigits,
+  MAX_COMMENT, MAX_NAME, MAX_TITLE, addDays, byNewest, canEdit, dateKey, formatDate, formatWon, groupDigits,
   monthRange, monthStart, parseRule, pointsFor, recordId, shiftMonth, sumPoints, weekStart,
 } from './logic.js';
 
@@ -226,8 +226,9 @@ function recordRow(r, { showDate } = {}) {
     h('div', {},
       h('p', { class: 'row-title' }, h('b', { class: `who-name m-${r.memberId}` }, nameOf(r.memberId)), r.ruleTitle),
       h('p', { class: 'row-meta' },
-        [showDate && formatDate(r.date), `${nameOf(r.createdBy)} 등록`, r.updatedBy && `${nameOf(r.updatedBy)} 수정`]
-          .filter(Boolean).join(' · '))),
+        [showDate && formatDate(r.date), `${nameOf(r.createdBy)} 등록`, r.updatedBy && r.updatedBy !== r.createdBy && `${nameOf(r.updatedBy)} 수정`]
+          .filter(Boolean).join(' · ')),
+      r.comment && h('p', { class: 'comment' }, r.comment)),
     pointsTag(r.points),
     !showDate && canEdit(state.user, r) && h('button', {
       class: 'link', 'data-k': `del-${r.memberId}-${r.id}`,
@@ -298,6 +299,24 @@ function checkView() {
   ];
 }
 
+function commentDialog(record) {
+  openDialog({
+    title: '코멘트',
+    confirm: '저장',
+    body: [
+      h('p', { class: 'note' }, `${nameOf(record.memberId)}, ${record.ruleTitle} (${formatWon(record.points)})`),
+      h('label', {}, '남길 말',
+        h('textarea', {
+          name: 'comment', rows: 3, maxlength: MAX_COMMENT, placeholder: '예: 말하기 전에 스스로 했어요', autofocus: true,
+        }, record.comment || '')),
+    ],
+    submit: (form) => {
+      const comment = form.get('comment').replace(/\r\n/g, '\n').trim();
+      return run(() => store.setComment(record, comment), comment ? '코멘트를 남겼어요.' : '코멘트를 비웠어요.');
+    },
+  });
+}
+
 function checkRow(rule) {
   const { day, target } = state;
   const id = recordId(day, rule.id);
@@ -325,13 +344,20 @@ function checkRow(rule) {
   return h('li', { class: 'rule' },
     h('h2', {}, rule.title),
     h('div', { class: 'choices' }, choice('kept', '지켰어요'), choice('broken', '어겼어요')),
-    existing && h('p', { class: 'row-meta' },
-      `${nameOf(existing.createdBy)} 등록`,
-      locked ? ' · 등록한 사람과 관리자만 바꿀 수 있어요'
-        : h('button', {
+    existing?.comment && h('p', { class: 'comment' }, existing.comment),
+    existing && h('p', { class: 'row-meta check-meta' },
+      h('span', {}, `${nameOf(existing.createdBy)} 등록${locked ? ' · 등록한 사람과 관리자만 바꿀 수 있어요' : ''}`),
+      !locked && [
+        h('button', {
+          class: 'link', 'data-k': `comment-${rule.id}`,
+          'aria-label': `${rule.title} 코멘트 ${existing.comment ? '수정' : '쓰기'}`,
+          onclick: () => commentDialog(existing),
+        }, existing.comment ? '코멘트 수정' : '코멘트 쓰기'),
+        h('button', {
           class: 'link', 'data-k': `undo-${rule.id}`, 'aria-label': `${rule.title} 체크 취소`,
           onclick: () => run(async () => { await store.removeRecord(existing); refreshTotals(); }, '취소했어요.'),
-        }, '취소')));
+        }, '체크 취소'),
+      ]));
 }
 
 function logView() {

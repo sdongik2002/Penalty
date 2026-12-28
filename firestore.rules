@@ -77,6 +77,14 @@ service cloud.firestore {
           && request.resource.data.updatedBy == me()
           && request.resource.data.updatedAt == request.time
           && validRecord(request.resource.data);
+        // 코멘트만 바꾸는 것은 규칙이 바뀌거나 제거된 뒤에도 할 수 있다.
+        allow update: if canEdit()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ['comment', 'updatedBy', 'updatedAt'])
+          && request.resource.data.comment is string
+          && request.resource.data.comment.size() <= 200
+          && request.resource.data.updatedBy == me()
+          && request.resource.data.updatedAt == request.time;
         allow delete: if canEdit();
       }
     }

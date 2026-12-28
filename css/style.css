@@ -115,6 +115,9 @@ nav [aria-current] { color: var(--card); background: var(--red); }
 .row + .row { border-top: 1px solid var(--line); }
 .row > :first-child { flex: 1; min-width: 0; }
 .row-meta { font-size: .88rem; color: var(--soft); }
+.check-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
+.check-meta span { margin-right: auto; }
+.comment { margin-top: 4px; padding: 4px 10px; border-left: 3px solid var(--line); font-size: .95rem; white-space: pre-line; }
 .who-name { color: var(--who); margin-right: 8px; font-weight: 600; }
 .pt { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pt.plus { color: var(--red); }
@@ -147,7 +150,8 @@ nav [aria-current] { color: var(--card); background: var(--red); }
 /* 입력창 */
 label { font-weight: 600; }
 .stepper label { font-weight: 400; }
-input[type=text], input[type=password], input[type=number], dialog input {
+textarea { font: inherit; color: inherit; resize: vertical; }
+input[type=text], input[type=password], dialog input, textarea {
   display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px; font-weight: 400;
   background: #fff; border: 2px solid var(--ink); border-radius: 8px;
 }
