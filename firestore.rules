@@ -1,0 +1,84 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    // 가족 계정 목록. js/config.js의 MEMBERS, EMAIL_DOMAIN과 같아야 한다.
+    function isFamily() {
+      return request.auth != null && request.auth.token.email in [
+        'dad@family.example.com',
+        'mom@family.example.com',
+        'child1@family.example.com',
+        'child2@family.example.com'
+      ];
+    }
+    function isMember(id) {
+      return id in ['dad', 'mom', 'child1', 'child2'];
+    }
+    function me() {
+      return request.auth.token.email.split('@')[0];
+    }
+    function isAdmin() {
+      return isFamily() && me() == 'dad';
+    }
+
+    function validPoints(n) {
+      return n is int && n >= 0 && n <= 100000;
+    }
+    function validRule(d) {
+      return d.keys().hasOnly(['title', 'reward', 'penalty', 'createdAt'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 40
+        && validPoints(d.reward) && validPoints(d.penalty)
+        && d.reward + d.penalty > 0;
+    }
+
+    match /rules/{ruleId} {
+      allow read: if isFamily();
+      allow create: if isAdmin() && validRule(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() && validRule(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /members/{memberId} {
+      allow read: if isFamily();
+      allow create, update: if isAdmin() && isMember(memberId)
+        && request.resource.data.keys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 10;
+
+      match /records/{recordId} {
+        // 금액과 규칙 이름은 현재 규칙과 일치해야 하므로 임의로 지어낼 수 없다.
+        function validRecord(d) {
+          let rule = get(/databases/$(db)/documents/rules/$(d.ruleId)).data;
+          return isMember(memberId)
+            && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+            && recordId == d.date + '_' + d.ruleId
+            && d.ruleTitle == rule.title
+            && ((d.result == 'kept' && d.points == rule.reward)
+              || (d.result == 'broken' && d.points == 0 - rule.penalty));
+        }
+        function canEdit() {
+          return isFamily() && (resource.data.createdBy == me() || isAdmin());
+        }
+
+        allow read: if isFamily();
+        allow create: if isFamily()
+          && request.resource.data.keys().hasOnly(
+            ['date', 'ruleId', 'ruleTitle', 'result', 'points', 'createdBy', 'createdAt'])
+          && request.resource.data.createdBy == me()
+          && request.resource.data.createdAt == request.time
+          && validRecord(request.resource.data);
+        allow update: if canEdit()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ['ruleTitle', 'result', 'points', 'updatedBy', 'updatedAt'])
+          && request.resource.data.updatedBy == me()
+          && request.resource.data.updatedAt == request.time
+          && validRecord(request.resource.data);
+        allow delete: if canEdit();
+      }
+    }
+  }
+}
