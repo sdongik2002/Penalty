@@ -508,6 +508,8 @@ function appView() {
     h('nav', { 'aria-label': '메뉴' }, tabs.map(([id, label]) => h('button', {
       'data-k': `tab-${id}`, 'aria-current': id === state.tab ? 'page' : false,
       onclick: () => {
+        // 다른 화면으로 가면 등록하지 않은 입력은 비운다.
+        if (id !== state.tab) state.drafts = {};
         state.tab = id;
         if (id === 'check') state.day = today();
         watchViewed();
