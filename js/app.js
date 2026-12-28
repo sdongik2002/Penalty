@@ -22,6 +22,7 @@ const state = {
   filter: 'all',
   loginAs: null,
   stamped: null,
+  drafts: {}, // 체크 화면에서 아직 등록하지 않은 입력
 };
 let store;
 let subscriptions = [];
@@ -138,7 +139,7 @@ function refreshTotals() {
       const sums = await Promise.all(MEMBERS.map((m) => store.getTotal(m.id)));
       if (current !== totalsRun || !state.user) return;
       state.totals = Object.fromEntries(MEMBERS.map((m, i) => [m.id, sums[i]]));
-      render();
+      renderQuietly();
     } catch (e) {
       if (state.user) watchError(e);
     }
@@ -156,14 +157,14 @@ function startAll() {
   stopAll();
   startedOn = today();
   const from = [weekStart(startedOn), monthStart(startedOn)].sort()[0];
-  const into = (key) => (value) => { state[key] = value; render(); };
+  const into = (key) => (value) => { state[key] = value; renderQuietly(); };
   subscriptions = [
     store.watchRules(into('rules'), watchError),
     store.watchNames(into('names'), watchError),
     store.watchRecords(from, '9999-12-31', (records) => {
       state.recent = records;
       refreshTotals();
-      render();
+      renderQuietly();
     }, watchError),
   ];
   watchViewed();
@@ -178,7 +179,7 @@ function watchViewed() {
   if (range) {
     stopViewed = store.watchRecords(...range, (records) => {
       state.viewed = records;
-      render();
+      renderQuietly();
     }, watchError);
   }
   render();
@@ -299,65 +300,90 @@ function checkView() {
   ];
 }
 
-function commentDialog(record) {
-  openDialog({
-    title: '코멘트',
-    confirm: '저장',
-    body: [
-      h('p', { class: 'note' }, `${nameOf(record.memberId)}, ${record.ruleTitle} (${formatWon(record.points)})`),
-      h('label', {}, '남길 말',
-        h('textarea', {
-          name: 'comment', rows: 3, maxlength: MAX_COMMENT, placeholder: '예: 말하기 전에 스스로 했어요', autofocus: true,
-        }, record.comment || '')),
-    ],
-    submit: (form) => {
-      const comment = form.get('comment').replace(/\r\n/g, '\n').trim();
-      return run(() => store.setComment(record, comment), comment ? '코멘트를 남겼어요.' : '코멘트를 비웠어요.');
-    },
-  });
-}
-
 function checkRow(rule) {
   const { day, target } = state;
   const id = recordId(day, rule.id);
   const existing = state.viewed.find((r) => r.memberId === target && r.id === id);
   const locked = existing && !canEdit(state.user, existing);
 
+  // 등록을 누르기 전까지의 입력은 drafts에만 있다.
+  const key = `${target}/${id}`;
+  const draft = state.drafts[key] || {};
+  const edit = (change) => { state.drafts[key] = { ...state.drafts[key], ...change }; };
+  const picked = draft.result ?? existing?.result;
+  const savedComment = existing?.comment || '';
+  const comment = draft.comment ?? savedComment;
+  const isDirty = (text) => picked !== existing?.result || text.trim() !== savedComment;
+
   const choice = (result, label) => {
-    const on = existing?.result === result;
-    const points = on ? existing.points : pointsFor(rule, result);
+    const saved = existing?.result === result;
+    const on = picked === result;
+    const look = on ? (saved ? 'on' : 'picked') : '';
     return h('button', {
-      class: `choice ${result} ${on ? 'on' : ''} ${on && state.stamped === `${target}/${id}` ? 'stamp' : ''}`,
+      class: `choice ${result} ${look} ${on && saved && state.stamped === key ? 'stamp' : ''}`,
       'data-k': `${result}-${rule.id}`, 'aria-pressed': String(on), disabled: locked,
-      onclick: async () => {
-        if (on) return;
-        state.stamped = `${target}/${id}`;
-        await run(async () => {
-          await store.setRecord({ date: day, memberId: target, rule, result, existing });
-          refreshTotals();
-        }, `${nameOf(target)}, ${label} ${formatWon(pointsFor(rule, result))}`);
-        state.stamped = null;
-      },
-    }, h('b', {}, label), h('span', {}, `${formatWon(points)}`));
+      // 등록 전에 고른 것을 다시 누르면 선택을 푼다.
+      onclick: () => { edit({ result: on ? undefined : result }); render(); },
+    }, h('b', {}, label), h('span', {}, formatWon(saved ? existing.points : pointsFor(rule, result))));
   };
+
+  const hint = h('span', {});
+  const submit = h('button', { class: 'btn red', 'data-k': `save-${rule.id}`, 'aria-label': `${rule.title} 등록` }, '등록');
+  const refresh = (text) => {
+    const dirty = isDirty(text);
+    submit.disabled = !dirty || Boolean(draft.saving);
+    hint.textContent = draft.saving ? '저장하는 중…'
+      : dirty && picked ? '등록을 눌러야 저장돼요'
+      : existing ? `${nameOf(existing.createdBy)} 등록` : '';
+  };
+  refresh(comment);
+
+  submit.addEventListener('click', async () => {
+    const text = (state.drafts[key]?.comment ?? savedComment).trim();
+    if (!picked) {
+      toast('지켰어요나 어겼어요를 먼저 골라 주세요.');
+      return;
+    }
+    document.activeElement?.blur();
+    edit({ saving: true });
+    state.stamped = picked !== existing?.result ? key : null;
+    submit.disabled = true;
+    const done = await run(async () => {
+      if (picked !== existing?.result) {
+        await store.setRecord({ date: day, memberId: target, rule, result: picked, existing });
+        refreshTotals();
+      }
+      if (text !== savedComment) await store.setComment({ memberId: target, id }, text);
+    }, `${nameOf(target)}, ${picked === 'kept' ? '지켰어요' : '어겼어요'} 등록했어요.`);
+    if (done) delete state.drafts[key];
+    else if (state.drafts[key]) edit({ saving: false });
+    state.stamped = null;
+    render();
+  });
 
   return h('li', { class: 'rule' },
     h('h2', {}, rule.title),
     h('div', { class: 'choices' }, choice('kept', '지켰어요'), choice('broken', '어겼어요')),
-    existing?.comment && h('p', { class: 'comment' }, existing.comment),
-    existing && h('p', { class: 'row-meta check-meta' },
-      h('span', {}, `${nameOf(existing.createdBy)} 등록${locked ? ' · 등록한 사람과 관리자만 바꿀 수 있어요' : ''}`),
-      !locked && [
-        h('button', {
-          class: 'link', 'data-k': `comment-${rule.id}`,
-          'aria-label': `${rule.title} 코멘트 ${existing.comment ? '수정' : '쓰기'}`,
-          onclick: () => commentDialog(existing),
-        }, existing.comment ? '코멘트 수정' : '코멘트 쓰기'),
-        h('button', {
+    locked ? [
+      savedComment && h('p', { class: 'comment' }, savedComment),
+      h('p', { class: 'row-meta' }, `${nameOf(existing.createdBy)} 등록 · 등록한 사람과 관리자만 바꿀 수 있어요`),
+    ] : [
+      h('textarea', {
+        'data-k': `comment-${rule.id}`, 'aria-label': `${rule.title} 코멘트`, rows: 2, maxlength: MAX_COMMENT,
+        placeholder: '코멘트 (안 써도 돼요)', readonly: Boolean(draft.saving),
+        oninput: (e) => { edit({ comment: e.target.value }); refresh(e.target.value); },
+      }, comment),
+      h('div', { class: 'row-meta check-meta' }, hint,
+        existing && h('button', {
           class: 'link', 'data-k': `undo-${rule.id}`, 'aria-label': `${rule.title} 체크 취소`,
-          onclick: () => run(async () => { await store.removeRecord(existing); refreshTotals(); }, '취소했어요.'),
+          onclick: () => run(async () => {
+            await store.removeRecord(existing);
+            delete state.drafts[key];
+            refreshTotals();
+          }, '취소했어요.'),
         }, '체크 취소'),
-      ]));
+        submit),
+    ]);
 }
 
 function logView() {
@@ -492,10 +518,28 @@ function appView() {
 }
 
 function render() {
-  const key = root.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+  renderPending = false;
+  const active = root.contains(document.activeElement) ? document.activeElement : null;
+  const key = active?.dataset.k;
+  const caret = active?.tagName === 'TEXTAREA' ? [active.selectionStart, active.selectionEnd] : null;
   root.replaceChildren(...[state.user ? appView() : loginView()].flat(Infinity).filter(Boolean));
-  if (key) root.querySelector(`[data-k="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  if (!key) return;
+  const next = root.querySelector(`[data-k="${CSS.escape(key)}"]`);
+  next?.focus({ preventScroll: true });
+  if (caret && next) next.setSelectionRange(...caret);
 }
+
+// 코멘트를 쓰는 동안 다시 그리면 한글 조합과 휴대폰 키보드가 끊긴다. 입력이 끝난 뒤로 미룬다.
+let renderPending = false;
+const isTyping = () => root.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+function renderQuietly() {
+  if (isTyping()) renderPending = true;
+  else render();
+}
+root.addEventListener('focusout', () => {
+  // 입력칸에서 바로 버튼을 누른 경우 그 클릭이 먼저 처리되도록 잠시 기다린다.
+  setTimeout(() => { if (renderPending && !isTyping()) render(); }, 400);
+});
 
 /* ---------- 시작 ---------- */
 
@@ -513,7 +557,7 @@ async function start() {
     stopAll();
     document.querySelectorAll('dialog').forEach((d) => d.close());
     Object.assign(state, {
-      user, tab: 'home', rules: null, names: {}, recent: null, viewed: null, totals: {}, loginAs: null,
+      user, tab: 'home', rules: null, names: {}, recent: null, viewed: null, totals: {}, loginAs: null, drafts: {},
     });
     if (user) startAll();
     render();
