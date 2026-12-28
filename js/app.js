@@ -564,13 +564,27 @@ async function start() {
   });
 }
 
-// 자정을 넘겨 다시 열었을 때 '오늘'과 집계 기간을 새로 맞춘다.
+// 홈 화면 앱은 며칠씩 열려 있을 수 있다. 오래 숨어 있다가 돌아오면 최신 화면을 다시 불러온다.
+const STALE_MS = 30 * 60 * 1000;
+let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !state.user || startedOn === today()) return;
+  if (document.hidden) {
+    hiddenAt = Date.now();
+    return;
+  }
+  const writing = Object.keys(state.drafts).length > 0 || document.querySelector('dialog');
+  if (hiddenAt && Date.now() - hiddenAt > STALE_MS && navigator.onLine && !writing) {
+    location.reload();
+    return;
+  }
+  // 자정을 넘겼으면 '오늘'과 집계 기간을 새로 맞춘다.
+  if (!state.user || startedOn === today()) return;
   state.day = today();
   state.month = today().slice(0, 7);
   startAll();
 });
+
+navigator.serviceWorker?.register('sw.js').catch((e) => console.warn('sw.js 등록 실패', e));
 
 start().catch((e) => {
   console.error(e);
