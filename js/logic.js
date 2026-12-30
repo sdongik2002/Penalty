@@ -70,18 +70,9 @@ export function sumPoints(records, memberId, from, to) {
     .reduce((sum, r) => sum + r.points, 0);
 }
 
-export function recordId(date, ruleId) {
-  return `${date}_${ruleId}`;
-}
-
 /** 취소는 관리자라도 자기가 등록한 기록만 할 수 있다. */
 export function canCancel(user, record) {
   return Boolean(user) && record.createdBy === user.id;
-}
-
-/** 결과와 코멘트는 등록한 본인과 관리자가 고칠 수 있다. */
-export function canEdit(user, record) {
-  return Boolean(user) && (Boolean(user.admin) || record.createdBy === user.id);
 }
 
 /** 입력값을 정리한다. 잘못되면 사용자에게 보여줄 문구로 Error를 던진다. */

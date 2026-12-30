@@ -1,7 +1,7 @@
 import { firebaseConfig, MEMBERS } from './config.js';
 import {
-  MAX_COMMENT, MAX_NAME, MAX_TITLE, addDays, byNewest, canCancel, canEdit, dateKey, formatDate, formatWon, groupDigits,
-  monthRange, monthStart, parseRule, pointsFor, recordId, shiftMonth, sumPoints, weekStart,
+  MAX_COMMENT, MAX_NAME, MAX_TITLE, addDays, byNewest, canCancel, dateKey, formatDate, formatWon, groupDigits,
+  monthRange, monthStart, parseRule, pointsFor, shiftMonth, sumPoints, weekStart,
 } from './logic.js';
 
 const root = document.getElementById('app');
@@ -21,7 +21,6 @@ const state = {
   month: today().slice(0, 7),
   filter: 'all',
   loginAs: null,
-  stamped: null,
   drafts: {}, // 체크 화면에서 아직 등록하지 않은 입력
 };
 let store;
@@ -222,10 +221,10 @@ function loginView() {
     h('button', { class: 'btn red wide' }, '들어가기')));
 }
 
-function recordRow(r, { showDate } = {}) {
+function recordRow(r, { showDate, inRule } = {}) {
   return h('li', { class: 'row' },
     h('div', {},
-      h('p', { class: 'row-title' }, h('b', { class: `who-name m-${r.memberId}` }, nameOf(r.memberId)), r.ruleTitle),
+      !inRule && h('p', { class: 'row-title' }, h('b', { class: `who-name m-${r.memberId}` }, nameOf(r.memberId)), r.ruleTitle),
       h('p', { class: 'row-meta' },
         [showDate && formatDate(r.date), `${nameOf(r.createdBy)} 등록`, r.updatedBy && r.updatedBy !== r.createdBy && `${nameOf(r.updatedBy)} 수정`]
           .filter(Boolean).join(' · ')),
@@ -302,88 +301,62 @@ function checkView() {
 
 function checkRow(rule) {
   const { day, target } = state;
-  const id = recordId(day, rule.id);
-  const existing = state.viewed.find((r) => r.memberId === target && r.id === id);
-  const locked = existing && !canEdit(state.user, existing);
+  const records = state.viewed
+    .filter((r) => r.memberId === target && r.ruleId === rule.id).sort(byNewest);
 
-  // 등록을 누르기 전까지의 입력은 drafts에만 있다.
-  const key = `${target}/${id}`;
+  // 등록을 누르기 전까지의 입력은 drafts에만 있다. 등록하면 비워서 이어서 새로 등록할 수 있다.
+  const key = `${target}/${day}/${rule.id}`;
   const draft = state.drafts[key] || {};
   const edit = (change) => { state.drafts[key] = { ...state.drafts[key], ...change }; };
-  const picked = draft.result ?? existing?.result;
-  const savedComment = existing?.comment || '';
-  const comment = draft.comment ?? savedComment;
-  const isDirty = (text) => picked !== existing?.result || text.trim() !== savedComment;
 
   const choice = (result, label) => {
-    const saved = existing?.result === result;
-    const on = picked === result;
-    const look = on ? (saved ? 'on' : 'picked') : '';
+    const on = draft.result === result;
     return h('button', {
-      class: `choice ${result} ${look} ${on && saved && state.stamped === key ? 'stamp' : ''}`,
-      'data-k': `${result}-${rule.id}`, 'aria-pressed': String(on), disabled: locked,
-      // 등록 전에 고른 것을 다시 누르면 선택을 푼다.
+      class: `choice ${result} ${on ? 'picked' : ''}`,
+      'data-k': `${result}-${rule.id}`, 'aria-pressed': String(on), disabled: Boolean(draft.saving),
+      // 고른 것을 다시 누르면 선택을 푼다.
       onclick: () => { edit({ result: on ? undefined : result }); render(); },
-    }, h('b', {}, label), h('span', {}, formatWon(saved ? existing.points : pointsFor(rule, result))));
+    }, h('b', {}, label), h('span', {}, formatWon(pointsFor(rule, result))));
   };
 
   const hint = h('span', {});
   const submit = h('button', { class: 'btn red', 'data-k': `save-${rule.id}`, 'aria-label': `${rule.title} 등록` }, '등록');
   const refresh = (text) => {
-    const dirty = isDirty(text);
-    submit.disabled = !dirty || Boolean(draft.saving);
-    hint.textContent = draft.saving ? '저장하는 중…'
-      : dirty && picked ? '등록을 눌러야 저장돼요'
-      : existing ? `${nameOf(existing.createdBy)} 등록` : '';
+    submit.disabled = Boolean(draft.saving) || !(draft.result || text.trim());
+    hint.textContent = draft.saving ? '저장하는 중…' : draft.result ? '등록을 눌러야 저장돼요' : '';
   };
-  refresh(comment);
+  refresh(draft.comment || '');
 
   submit.addEventListener('click', async () => {
-    const text = (state.drafts[key]?.comment ?? savedComment).trim();
-    if (!picked) {
+    const { result, comment = '', saving } = state.drafts[key] || {};
+    if (saving) return;
+    if (!result) {
       toast('지켰어요나 어겼어요를 먼저 골라 주세요.');
       return;
     }
     document.activeElement?.blur();
     edit({ saving: true });
-    state.stamped = picked !== existing?.result ? key : null;
-    submit.disabled = true;
+    render();
     const done = await run(async () => {
-      if (picked !== existing?.result) {
-        await store.setRecord({ date: day, memberId: target, rule, result: picked, existing });
-        refreshTotals();
-      }
-      if (text !== savedComment) await store.setComment({ memberId: target, id }, text);
-    }, `${nameOf(target)}, ${picked === 'kept' ? '지켰어요' : '어겼어요'} 등록했어요.`);
+      await store.addRecord({ date: day, memberId: target, rule, result, comment: comment.trim() });
+      refreshTotals();
+    }, `${nameOf(target)}, ${result === 'kept' ? '지켰어요' : '어겼어요'} 등록했어요.`);
     if (done) delete state.drafts[key];
     else if (state.drafts[key]) edit({ saving: false });
-    state.stamped = null;
     render();
   });
 
   return h('li', { class: 'rule' },
     h('h2', {}, rule.title),
     h('div', { class: 'choices' }, choice('kept', '지켰어요'), choice('broken', '어겼어요')),
-    locked ? [
-      savedComment && h('p', { class: 'comment' }, savedComment),
-      h('p', { class: 'row-meta' }, `${nameOf(existing.createdBy)} 등록 · 등록한 사람과 관리자만 바꿀 수 있어요`),
-    ] : [
-      h('textarea', {
-        'data-k': `comment-${rule.id}`, 'aria-label': `${rule.title} 코멘트`, rows: 2, maxlength: MAX_COMMENT,
-        placeholder: '코멘트 (안 써도 돼요)', readonly: Boolean(draft.saving),
-        oninput: (e) => { edit({ comment: e.target.value }); refresh(e.target.value); },
-      }, comment),
-      h('div', { class: 'row-meta check-meta' }, hint,
-        existing && canCancel(state.user, existing) && h('button', {
-          class: 'link', 'data-k': `undo-${rule.id}`, 'aria-label': `${rule.title} 체크 취소`,
-          onclick: () => run(async () => {
-            await store.removeRecord(existing);
-            delete state.drafts[key];
-            refreshTotals();
-          }, '취소했어요.'),
-        }, '체크 취소'),
-        submit),
-    ]);
+    h('textarea', {
+      'data-k': `comment-${rule.id}`, 'aria-label': `${rule.title} 코멘트`, rows: 2, maxlength: MAX_COMMENT,
+      placeholder: '코멘트 (안 써도 돼요)', readonly: Boolean(draft.saving),
+      oninput: (e) => { edit({ comment: e.target.value }); refresh(e.target.value); },
+    }, draft.comment || ''),
+    h('div', { class: 'row-meta check-meta' }, hint, submit),
+    records.length > 0 && h('ul', { class: 'done', 'aria-label': `${rule.title} 등록한 기록` },
+      records.map((r) => recordRow(r, { inRule: true }))));
 }
 
 function logView() {

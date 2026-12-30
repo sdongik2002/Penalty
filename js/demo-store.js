@@ -1,6 +1,6 @@
 // Firebase 설정 전에 써볼 수 있는 체험용 저장소. 이 브라우저에만 저장된다.
 import { MEMBERS } from './config.js';
-import { pointsFor, recordId } from './logic.js';
+import { pointsFor } from './logic.js';
 
 const KEY = 'family-points-demo';
 
@@ -48,20 +48,13 @@ export function createDemoStore() {
       watch(() => cb(data.records.filter((r) => r.date >= from && r.date <= to))),
     getTotal: async (memberId) =>
       data.records.filter((r) => r.memberId === memberId).reduce((s, r) => s + r.points, 0),
-    setRecord({ date, memberId, rule, result }) {
-      const id = recordId(date, rule.id);
-      const values = { ruleTitle: rule.title, result, points: pointsFor(rule, result) };
-      const old = data.records.find((r) => same(r, memberId, id));
-      if (old) Object.assign(old, values, { updatedBy: data.user });
-      else {
-        data.records.push({
-          ...values, id, memberId, date, ruleId: rule.id, createdBy: data.user, createdAt: Date.now(),
-        });
-      }
-      return commit();
-    },
-    setComment(rec, comment) {
-      Object.assign(data.records.find((r) => same(r, rec.memberId, rec.id)), { comment, updatedBy: data.user });
+    addRecord({ date, memberId, rule, result, comment }) {
+      const now = Date.now();
+      data.records.push({
+        id: `${now}-${Math.random().toString(36).slice(2)}`, memberId, date,
+        ruleId: rule.id, ruleTitle: rule.title, result, points: pointsFor(rule, result),
+        createdBy: data.user, createdAt: now, ...(comment && { comment }),
+      });
       return commit();
     },
     removeRecord(rec) {

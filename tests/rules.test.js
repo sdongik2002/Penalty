@@ -1,9 +1,10 @@
 // Firestore 에뮬레이터에서 firestore.rules를 검증한다. 실행: npm run test:rules (firebase-tools 16은 Java 25, 15는 Java 21 필요)
+import assert from 'node:assert/strict';
 import test, { after, before, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, getAggregateFromServer, getDoc, getDocs, serverTimestamp, setDoc, sum, updateDoc,
+  addDoc, collection, deleteDoc, doc, getAggregateFromServer, getDoc, getDocs, serverTimestamp, setDoc, sum, updateDoc,
 } from 'firebase/firestore';
 
 let env;
@@ -74,6 +75,16 @@ test('가족 누구나 자신과 남의 기록을 등록할 수 있다', async (
   await assertSucceeds(getAggregateFromServer(collection(as('child2'), 'members/child1/records'), { t: sum('points') }));
 });
 
+test('같은 날 같은 규칙도 여러 건 등록할 수 있다', async () => {
+  const mine = collection(as('mom'), 'members/child1/records');
+  await assertSucceeds(addDoc(mine, record('mom')));
+  await assertSucceeds(addDoc(mine, record('mom', { comment: '또 잘했어' })));
+  await assertSucceeds(addDoc(collection(as('child2'), 'members/child1/records'), record('child2', { result: 'broken', points: -1 })));
+  const all = await getDocs(mine);
+  assert.equal(all.size, 3);
+  assert.equal(all.docs.reduce((s, d) => s + d.data().points, 0), 3);
+});
+
 test('조작된 기록은 거부된다', async () => {
   const db = as('child1');
   await assertFails(setDoc(rec(db), record('mom'))); // 등록자 사칭
@@ -82,7 +93,8 @@ test('조작된 기록은 거부된다', async () => {
   await assertFails(setDoc(rec(db), record('child1', { ruleTitle: '가짜' })));
   await assertFails(setDoc(rec(db), record('child1', { createdAt: new Date(2020, 1, 1) })));
   await assertFails(setDoc(rec(db), record('child1', { memo: 'x' })));
-  await assertFails(setDoc(rec(db, 'child1', 'other'), record('child1'))); // 중복 방지 ID 우회
+  await assertFails(setDoc(rec(db), record('child1', { comment: 'x'.repeat(201) })));
+  await assertFails(setDoc(rec(db), record('child1', { comment: 1 })));
   await assertFails(setDoc(rec(db, 'child1', '2026-12-28_zz'), record('child1', { ruleId: 'zz' }))); // 없는 규칙
   await assertFails(setDoc(rec(db, 'dog'), record('child1')));
 });

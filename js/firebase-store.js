@@ -8,7 +8,7 @@ import {
   serverTimestamp, getAggregateFromServer, sum, connectFirestoreEmulator,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { MEMBERS, EMAIL_DOMAIN } from './config.js';
-import { pointsFor, recordId } from './logic.js';
+import { pointsFor } from './logic.js';
 
 export function createFirebaseStore(config, { emulator = false } = {}) {
   const app = initializeApp(emulator ? { apiKey: 'demo', projectId: 'demo-family' } : config);
@@ -69,18 +69,10 @@ export function createFirebaseStore(config, { emulator = false } = {}) {
       return snap.data().total;
     },
 
-    setRecord({ date, memberId, rule, result, existing }) {
-      const ref = doc(recordsOf(memberId), recordId(date, rule.id));
-      const values = { ruleTitle: rule.title, result, points: pointsFor(rule, result) };
-      if (existing) {
-        return updateDoc(ref, { ...values, updatedBy: me(), updatedAt: serverTimestamp() });
-      }
-      return setDoc(ref, {
-        ...values, date, ruleId: rule.id, createdBy: me(), createdAt: serverTimestamp(),
-      });
-    },
-    setComment: (r, comment) => updateDoc(doc(recordsOf(r.memberId), r.id), {
-      comment, updatedBy: me(), updatedAt: serverTimestamp(),
+    /** 등록할 때마다 새 기록을 추가한다. */
+    addRecord: ({ date, memberId, rule, result, comment }) => addDoc(recordsOf(memberId), {
+      date, ruleId: rule.id, ruleTitle: rule.title, result, points: pointsFor(rule, result),
+      createdBy: me(), createdAt: serverTimestamp(), ...(comment && { comment }),
     }),
     removeRecord: (r) => deleteDoc(doc(recordsOf(r.memberId), r.id)),
 

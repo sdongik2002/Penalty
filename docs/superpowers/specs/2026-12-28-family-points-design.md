@@ -9,10 +9,10 @@
 - 화면은 GitHub Pages, 로그인과 데이터는 Firebase(Authentication, Firestore)를 쓴다. 빌드 과정은 없다.
 - 이름을 고르고 비밀번호로 로그인한다. 내부적으로는 `dad@family.example.com` 같은 가상 이메일을 쓴다.
 - 가족 누구나 자신을 포함한 누구에게든 등록할 수 있고 금액에 바로 반영된다.
-- 결과와 코멘트 수정은 등록한 사람과 관리자, 취소는 등록한 사람만 할 수 있다.
+- 같은 날 같은 규칙도 등록할 때마다 새 기록으로 추가된다.
+- 취소는 등록한 사람만 할 수 있다. 화면에서 고치는 기능은 없고, 취소한 뒤 다시 등록한다.
 - 규칙 추가, 수정, 제거와 이름 변경은 관리자만 할 수 있다.
 - 규칙을 바꾸거나 제거해도 기존 기록은 등록 당시의 규칙 이름과 금액을 유지한다.
-- 같은 날짜, 사람, 규칙에는 결과가 하나만 있다.
 - 미래 날짜는 화면에서 고를 수 없다. 한 주는 월요일에 시작한다.
 
 ## 데이터
@@ -20,7 +20,7 @@
 |---|---|
 | `rules/{id}` | `title`, `reward`(0~100000원), `penalty`(0~100000원), `createdAt` |
 | `members/{memberId}` | `name` (memberId: dad, mom, child1, child2) |
-| `members/{memberId}/records/{날짜_규칙ID}` | `date`, `ruleId`, `ruleTitle`, `result`(kept/broken), `points`, `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `comment`(선택, 200자) |
+| `members/{memberId}/records/{id}` | `date`, `ruleId`, `ruleTitle`, `result`(kept/broken), `points`, `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, `comment`(선택, 200자) |
 
 기록을 구성원 아래에 두는 이유: 전체 금액을 Firestore 합계 쿼리로 구해, 기록이 쌓여도 무료 한도를 거의 쓰지 않고 별도 색인도 필요 없다.
 

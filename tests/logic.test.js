@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDays, byNewest, canCancel, canEdit, dateKey, formatDate, formatWon, groupDigits, monthRange, parseRule, pointsFor,
+  addDays, byNewest, canCancel, dateKey, formatDate, formatWon, groupDigits, monthRange, parseRule, pointsFor,
   shiftMonth, sumPoints, weekStart,
 } from '../js/logic.js';
 
@@ -39,14 +39,6 @@ test('합계는 사람과 기간으로 거른다', () => {
     { memberId: 'b', date: '2026-12-01', points: 100 },
   ];
   assert.equal(sumPoints(records, 'a', '2026-12-01', '2026-12-31'), 3);
-});
-
-test('등록한 사람과 관리자만 수정할 수 있다', () => {
-  const record = { createdBy: 'mom' };
-  assert.equal(canEdit({ id: 'mom' }, record), true);
-  assert.equal(canEdit({ id: 'admin', admin: true }, record), true);
-  assert.equal(canEdit({ id: 'child1' }, record), false);
-  assert.equal(canEdit(null, record), false);
 });
 
 test('취소는 자기가 등록한 기록만 할 수 있다', () => {
