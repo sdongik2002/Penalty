@@ -221,10 +221,10 @@ function loginView() {
     h('button', { class: 'btn red wide' }, '들어가기')));
 }
 
-function recordRow(r, { showDate, inRule } = {}) {
+function recordRow(r, { showDate, hideName } = {}) {
   return h('li', { class: 'row' },
     h('div', {},
-      !inRule && h('p', { class: 'row-title' }, h('b', { class: `who-name m-${r.memberId}` }, nameOf(r.memberId)), r.ruleTitle),
+      h('p', { class: 'row-title' }, !hideName && h('b', { class: `who-name m-${r.memberId}` }, nameOf(r.memberId)), r.ruleTitle),
       h('p', { class: 'row-meta' },
         [showDate && formatDate(r.date), `${nameOf(r.createdBy)} 등록`, r.updatedBy && r.updatedBy !== r.createdBy && `${nameOf(r.updatedBy)} 수정`]
           .filter(Boolean).join(' · ')),
@@ -295,43 +295,56 @@ function checkView() {
         ? h('p', { class: 'empty' }, state.user.admin
           ? '아직 규칙이 없어요. 규칙 관리에서 먼저 추가해 주세요.'
           : '아직 규칙이 없어요. 관리자가 추가하면 여기에 나와요.')
-        : h('ul', { class: 'rules' }, state.rules.map(checkRow)),
+        : checkForm(),
   ];
 }
 
-function checkRow(rule) {
+function checkForm() {
   const { day, target } = state;
-  const records = state.viewed
-    .filter((r) => r.memberId === target && r.ruleId === rule.id).sort(byNewest);
+  const records = state.viewed.filter((r) => r.memberId === target).sort(byNewest);
 
   // 등록을 누르기 전까지의 입력은 drafts에만 있다. 등록하면 비워서 이어서 새로 등록할 수 있다.
-  const key = `${target}/${day}/${rule.id}`;
+  const key = `${target}/${day}`;
   const draft = state.drafts[key] || {};
   const edit = (change) => { state.drafts[key] = { ...state.drafts[key], ...change }; };
+  // 금액이 0원인 쪽은 고를 일이 없으므로 목록에서 뺀다.
+  const rulesFor = (result) => state.rules.filter((r) => pointsFor(r, result) !== 0);
+  const pickedRule = () => {
+    const { result, ruleId } = state.drafts[key] || {};
+    return result && rulesFor(result).find((r) => r.id === ruleId);
+  };
 
-  const choice = (result, label) => {
-    const on = draft.result === result;
-    return h('button', {
-      class: `choice ${result} ${on ? 'picked' : ''}`,
-      'data-k': `${result}-${rule.id}`, 'aria-pressed': String(on), disabled: Boolean(draft.saving),
-      // 고른 것을 다시 누르면 선택을 푼다.
-      onclick: () => { edit({ result: on ? undefined : result }); render(); },
-    }, h('b', {}, label), h('span', {}, formatWon(pointsFor(rule, result))));
+  // 한 번에 한 건만 등록하므로, 한쪽에서 고르면 다른 쪽 선택은 풀린다.
+  const combo = (result, label) => {
+    const on = draft.result === result && pickedRule();
+    const rules = rulesFor(result);
+    return h('label', { class: `combo ${result} ${on ? 'picked' : ''}` }, label,
+      h('select', {
+        'data-k': `pick-${result}`, disabled: Boolean(draft.saving) || !rules.length,
+        onchange: (e) => {
+          edit(e.target.value ? { result, ruleId: e.target.value } : { result: undefined, ruleId: undefined });
+          render();
+        },
+      },
+      h('option', { value: '' }, rules.length ? '규칙을 고르세요' : '고를 규칙이 없어요'),
+      rules.map((r) => h('option', { value: r.id, selected: Boolean(on) && r.id === draft.ruleId },
+        `${r.title} (${formatWon(pointsFor(r, result))})`))));
   };
 
   const hint = h('span', {});
-  const submit = h('button', { class: 'btn red', 'data-k': `save-${rule.id}`, 'aria-label': `${rule.title} 등록` }, '등록');
+  const submit = h('button', { class: 'btn red', 'data-k': 'save' }, '등록');
   const refresh = (text) => {
-    submit.disabled = Boolean(draft.saving) || !(draft.result || text.trim());
-    hint.textContent = draft.saving ? '저장하는 중…' : draft.result ? '등록을 눌러야 저장돼요' : '';
+    submit.disabled = Boolean(draft.saving) || !(pickedRule() || text.trim());
+    hint.textContent = draft.saving ? '저장하는 중…' : pickedRule() ? '등록을 눌러야 저장돼요' : '';
   };
   refresh(draft.comment || '');
 
   submit.addEventListener('click', async () => {
     const { result, comment = '', saving } = state.drafts[key] || {};
+    const rule = pickedRule();
     if (saving) return;
-    if (!result) {
-      toast('지켰어요나 어겼어요를 먼저 골라 주세요.');
+    if (!rule) {
+      toast('지켰어요나 어겼어요에서 규칙을 먼저 골라 주세요.');
       return;
     }
     document.activeElement?.blur();
@@ -346,17 +359,21 @@ function checkRow(rule) {
     render();
   });
 
-  return h('li', { class: 'rule' },
-    h('h2', {}, rule.title),
-    h('div', { class: 'choices' }, choice('kept', '지켰어요'), choice('broken', '어겼어요')),
-    h('textarea', {
-      'data-k': `comment-${rule.id}`, 'aria-label': `${rule.title} 코멘트`, rows: 2, maxlength: MAX_COMMENT,
-      placeholder: '코멘트 (안 써도 돼요)', readonly: Boolean(draft.saving),
-      oninput: (e) => { edit({ comment: e.target.value }); refresh(e.target.value); },
-    }, draft.comment || ''),
-    h('div', { class: 'row-meta check-meta' }, hint, submit),
-    records.length > 0 && h('ul', { class: 'done', 'aria-label': `${rule.title} 등록한 기록` },
-      records.map((r) => recordRow(r, { inRule: true }))));
+  return [
+    h('div', { class: 'rule' },
+      combo('kept', '지켰어요'),
+      combo('broken', '어겼어요'),
+      h('textarea', {
+        'data-k': 'comment', 'aria-label': '코멘트', rows: 2, maxlength: MAX_COMMENT,
+        placeholder: '코멘트 (안 써도 돼요)', readonly: Boolean(draft.saving),
+        oninput: (e) => { edit({ comment: e.target.value }); refresh(e.target.value); },
+      }, draft.comment || ''),
+      h('div', { class: 'row-meta check-meta' }, hint, submit)),
+    h('h2', { class: 'section' }, `${nameOf(target)}, ${day === today() ? '오늘' : formatDate(day)} 기록`),
+    records.length
+      ? h('ul', { class: 'list' }, records.map((r) => recordRow(r, { hideName: true })))
+      : h('p', { class: 'empty' }, '아직 기록이 없어요.'),
+  ];
 }
 
 function logView() {
@@ -504,9 +521,10 @@ function render() {
   if (caret && next) next.setSelectionRange(...caret);
 }
 
-// 코멘트를 쓰는 동안 다시 그리면 한글 조합과 휴대폰 키보드가 끊긴다. 입력이 끝난 뒤로 미룬다.
+// 코멘트를 쓰거나 목록을 펼친 동안 다시 그리면 한글 조합이 끊기거나 목록이 닫힌다. 입력이 끝난 뒤로 미룬다.
 let renderPending = false;
-const isTyping = () => root.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+const isTyping = () => root.contains(document.activeElement)
+  && ['TEXTAREA', 'SELECT'].includes(document.activeElement.tagName);
 function renderQuietly() {
   if (isTyping()) renderPending = true;
   else render();

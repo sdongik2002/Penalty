@@ -34,7 +34,7 @@ h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
 h1, h2, .brand, .btn, nav, .chip, .who-btn, .stepper { font-family: var(--display); font-weight: 400; }
 h1 { font-size: 1.75rem; }
-button, input { font: inherit; color: inherit; }
+button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: not-allowed; }
 :focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
@@ -135,17 +135,12 @@ nav [aria-current] { color: var(--card); background: var(--red); }
 .chip[aria-pressed=true] { background: var(--who); color: #fff; }
 
 /* 체크 */
-.rules { display: grid; gap: 12px; }
 .rule { background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 14px; display: grid; gap: 10px; }
-.rule h2 { font-size: 1.15rem; }
-.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.choice { --c: var(--red); min-height: 62px; display: grid; place-content: center; line-height: 1.25; color: var(--c); background: none; border: 2px dashed var(--c); border-radius: 12px; }
-.choice.broken { --c: var(--navy); }
-.choice b { font-family: var(--display); font-weight: 400; font-size: 1.1rem; }
-.choice.picked { border-style: solid; box-shadow: inset 0 0 0 2px var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); }
-.choice:disabled { opacity: .4; }
-.done { border-top: 1px dashed var(--soft); }
-.done .row { padding: 8px 0; min-height: 48px; }
+.combo { --c: var(--red); color: var(--c); font-family: var(--display); font-weight: 400; font-size: 1.1rem; }
+.combo.broken { --c: var(--navy); }
+.combo select { min-height: 52px; border-color: var(--c); font-family: 'IBM Plex Sans KR', 'Malgun Gothic', sans-serif; font-size: 1rem; text-overflow: ellipsis; }
+.combo.picked select { box-shadow: inset 0 0 0 1px var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); }
+.combo select:disabled { opacity: .5; }
 @keyframes stamp { from { transform: scale(1.5) rotate(-14deg); opacity: 0; } }
 
 /* 입력창 */
@@ -154,7 +149,7 @@ label { font-weight: 600; }
 textarea { font: inherit; color: inherit; resize: vertical; }
 input { min-height: 48px; }
 textarea { field-sizing: content; min-height: 72px; max-height: 240px; }
-input[type=text], input[type=password], dialog input, textarea {
+input[type=text], input[type=password], dialog input, textarea, select {
   display: block; width: 100%; margin-top: 4px; padding: 8px 12px; font-weight: 400;
   background: #fff; border: 2px solid var(--ink); border-radius: 8px;
 }
